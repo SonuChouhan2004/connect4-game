@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect 4 Game</title>
+    <style>
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(7, 70px);
+            grid-template-rows: repeat(6, 70px);
+            gap: 5px;
+        }
+
+        .cell {
+            width: 70px;
+            height: 70px;
+            background-color: lightgray;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            border-radius: 50%;
+        }
+
+        .player1 {
+            background-color: red;
+            border-radius: 50%;
+        }
+
+        .player2 {
+            background-color: yellow;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <h1>Connect 4</h1>
+
+    <!-- Start Screen -->
+    <div id="start-screen">
+        <input type="text" id="player1" placeholder="Player 1 Name">
+        <input type="text" id="player2" placeholder="Player 2 Name">
+        <button onclick="startGame()">Start Game</button>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" style="display:none;">
+        <h2 id="active-player">Active player: Player 1</h2>
+        <h3 id="scores">Player 1: 0 - Player 2: 0</h3>
+        <div id="game-board"></div>
+        <button onclick="quitGame()">Quit Game</button>
+    </div>
+
+    <!-- End Screen -->
+    <div id="end-screen" style="display:none;">
+        <h2 id="winner-message"></h2>
+        <button onclick="resetGame()">Reset Game</button>
+        <button onclick="newGame()">New Game</button>
+    </div>
+
+    <script>
+        let player1 = '';
+        let player2 = '';
+        let scores = { 1: 0, 2: 0 };
+        let lastWinner = null;
+
+        async function startGame() {
+            player1 = document.getElementById('player1').value || 'Player 1';
+            player2 = document.getElementById('player2').value || 'Player 2';
+
+            const response = await fetch('http://127.0.0.1:5000/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ player1, player2 })
+            });
+
+            const data = await response.json();
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'block';
+            
+            updateBoard(data.board, data.next_player);
+            scores = data.scores;
+            updateScores();
+            updateActivePlayer(data.next_player);
+        }
+
+        async function resetGame() {
+            const response = await fetch('http://127.0.0.1:5000/reset', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ winner: lastWinner })
+            });
+            
+            const data = await response.json();
+            updateBoard(data.board, data.next_player);
+            scores = data.scores;
+            updateScores();
+            updateActivePlayer(data.next_player);
+
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'block';
+        }
+
+        async function newGame() {
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('start-screen').style.display = 'block';
+        }
+
+        async function makeMove(column) {
+            const response = await fetch('http://127.0.0.1:5000/move', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ column })
+            });
+
+            const data = await response.json();
+            if (data.error) {
+                alert(data.error);
+            } else {
+                updateBoard(data.board, data.next_player);
+                updateActivePlayer(data.next_player);
+
+                if (data.winner) {
+                    document.getElementById('game-screen').style.display = 'none';
+                    document.getElementById('end-screen').style.display = 'block';
+                    document.getElementById('winner-message').innerText = data.winner_name + ' wins!';
+                    lastWinner = data.winner;
+                    updateScores();
+                }
+            }
+        }
+
+        async function quitGame() {
+            const response = await fetch('http://127.0.0.1:5000/quit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+
+            const data = await response.json();
+            
+            alert(data.message);
+            
+            // Show the end screen with options to start a new game
+            document.getElementById('game-screen').style.display = 'none';
+            document.getElementById('end-screen').style.display = 'block';
+            document.getElementById('winner-message').innerText = 'The game has been quit.';
+        }
+
+        function updateBoard(board, currentPlayer) {
+            const gameBoard = document.getElementById('game-board');
+            gameBoard.innerHTML = '';  // Clear the board first
+
+            board.forEach((row, rowIndex) => {
+                row.forEach((cell, colIndex) => {
+                    const div = document.createElement('div');
+                    div.classList.add('cell');
+                    div.onclick = () => makeMove(colIndex);
+                    if (cell === 1) {
+                        div.classList.add('player1');
+                    } else if (cell === 2) {
+                        div.classList.add('player2');
+                    }
+                    gameBoard.appendChild(div);
+                });
+            });
+        }
+
+        function updateScores() {
+            document.getElementById('scores').innerText = `${player1}: ${scores[1]} - ${player2}: ${scores[2]}`;
+        }
+
+        function updateActivePlayer(currentPlayer) {
+            const activePlayerName = currentPlayer === 1 ? player1 : player2;
+            document.getElementById('active-player').innerText = 'Active player: ' + activePlayerName;
+        }
+    </script>
+
+</body>
+</html>
